@@ -1,0 +1,21 @@
+{
+  "projectDir": "/home/hdzungx/karaoke-server/SingBoxApp",
+  "timestamp": "2026-12-23T05:01:26.572Z",
+  "hashAlgorithm": "xxh3-128",
+  "input": {
+    "index.html": {
+      "hash": "792e12d8fc1a4c4a85bb685c7519ccb9"
+    },
+    "config.xml": {
+      "hash": "8f12c056ea5aa6516bc9b93dc91a8c70"
+    },
+    "icon.png": {
+      "hash": "3dc3150bd61981c5430662412e3c4392"
+    }
+  },
+  "output": {
+    "Debug/projects/SingBoxApp/index.html": {
+      "hash": "27e96f693d48ef407f5ebc4d0f676f7b"
+    }
+  }
+}

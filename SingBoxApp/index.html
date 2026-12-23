@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0f0e0d;color:#f4f1ea;font:32px sans-serif}
+.wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px}
+button,input{padding:14px 32px;font-size:30px;border-radius:8px;border:3px solid #2e2b27;background:#191816;color:#fff}
+button:focus,input:focus{outline:none;border-color:#ff5520}
+[hidden]{display:none!important}
+.logo{width:180px;height:180px;fill:#f4f1ea}
+h1{margin:0 0 16px;font-size:72px}
+#spin{width:40px;height:40px;border-radius:50%;border:5px solid #2e2b27;border-top-color:#ff5520;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="boot" class="wrap">
+  <svg class="logo" viewBox="146 48 220 220" aria-hidden="true">
+    <rect x="146" y="48" width="220" height="220" rx="52" fill="#ff5520"/>
+    <ellipse cx="213" cy="208" rx="26" ry="20"/>
+    <ellipse cx="297" cy="190" rx="26" ry="20"/>
+    <path d="M225 108L323 87V190H309V122L239 137V208H225Z"/>
+  </svg>
+  <h1>SingBox</h1>
+  <div id="spin"></div>
+  <div id="msg"></div>
+  <button id="retry" hidden>Dò lại</button>
+  <button id="manual" hidden>Nhập IP</button>
+  <input id="ip" inputmode="decimal" placeholder="Nhập IP rồi bấm Xong" hidden>
+</div>
+<script src="$WEBAPIS/webapis/webapis.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+
+async function check(ip, ms = 2000) {
+  let timer = null;
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  try {
+    if (ctrl) timer = setTimeout(() => ctrl.abort(), ms);
+    const r = await fetch(`http://${ip}:3000/api/ping`, ctrl ? { signal: ctrl.signal } : undefined);
+    if (!r.ok) return null;
+    const data = await r.json();
+    return data && data.app === 'singbox' ? ip : null;
+  } catch {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function go(ip) {
+  location.replace(`http://${ip}:3000/tv.html`);
+}
+
+async function scan() {
+  $('retry').hidden = $('manual').hidden =$('ip').hidden = true;
+  $('msg').textContent = 'Đang tìm máy chủ...';
+  $('spin').hidden = false;
+
+  const nets = [];
+  try {
+    const ip = webapis.network.getIp();
+    if (ip && /^\d+\.\d+\.\d+\.\d+$/.test(ip)) nets.push(ip.replace(/\.\d+$/, ''));
+  } catch {}
+  for (const fallback of ['192.168.1', '192.168.0', '10.0.0']) {
+    if (!nets.includes(fallback)) nets.push(fallback);
+  }
+  $('ip').value = nets[0] + '.';
+  for (const net of nets) {
+    for (let i = 1; i <= 254; i += 12) {
+      const batch = [];
+      for (let j = i; j < Math.min(i + 12, 255); j++) batch.push(check(`${net}.${j}`));
+      const found = (await Promise.all(batch)).find(Boolean);
+      if (found) return go(found);
+    }
+  }
+  $('spin').hidden = true;
+  $('msg').textContent = 'Không tìm thấy máy chủ. Kiểm tra máy chủ đã bật chưa.';
+  $('retry').hidden =$('manual').hidden = false;
+  $('retry').focus();
+}
+
+$('retry').onclick = scan;
+$('manual').onclick = () => {$('ip').hidden = false;
+  $('ip').focus();
+};
+
+$('ip').addEventListener('keydown', async e => {
+  if (e.keyCode !== 13 && e.keyCode !== 65376) return;
+  const ip = $('ip').value.trim();$('msg').textContent = 'Đang kết nối...';
+  if (await check(ip)) return go(ip);
+  $('msg').textContent = 'Không kết nối được. Kiểm tra lại IP.';
+});
+
+document.addEventListener('keydown', e => {
+  if (e.keyCode < 37 || e.keyCode > 40 || $('retry').hidden) return;
+  if (document.activeElement === $('ip') && (e.keyCode === 37 || e.keyCode === 39)) return;
+  const items = [$('retry'), $('manual'),$('ip')].filter(el => !el.hidden);
+  const step = e.keyCode < 39 ? -1 : 1;
+  const next = items.indexOf(document.activeElement) + step;
+  items[(next + items.length) % items.length].focus();
+  e.preventDefault();
+});
+
+scan();
+</script>
+</body>
+</html>

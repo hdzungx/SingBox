@@ -1,0 +1,15 @@
+{
+  "projectDir": "/home/hdzungx/karaoke-server/SingBoxApp",
+  "deploys": {
+    "next": [
+      {
+        "path": "Debug/projects/SingBoxApp/index.html",
+        "type": "modify"
+      },
+      {
+        "path": "Debug/projects/SingBoxApp/index.html.git",
+        "type": "modify"
+      }
+    ]
+  }
+}
