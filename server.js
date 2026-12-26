@@ -11,6 +11,11 @@ const PORT = process.env.PORT || 3000;
 const MAX_QUEUE = 50;
 const GRACE_MS = 10 * 60 * 1000;
 const CACHE_MS = 6 * 60 * 60 * 1000;
+const EMBED_MS = 24 * 60 * 60 * 1000;
+const EMBED_TIMEOUT_MS = 1500;
+const EMBED_BUDGET_MS = 2000;
+const SEARCH_RAW = 12;
+const SEARCH_MAX = 15;
 const CODE_RE = /^\d{4}$/;
 const VID_RE = /^[\w-]{6,20}$/;
 
@@ -228,9 +233,14 @@ const heartbeat = setInterval(() => {
 
 wss.on('close', () => clearInterval(heartbeat));
 
+const withBudget = (promise, ms, fallback) => {
+  let timer;
+  const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(fallback), ms); });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+};
+
 const cache = new Map();
 const embedCache = new Map();
-const EMBED_MS = 24 * 60 * 60 * 1000;
 
 const isEmbeddable = async videoId => {
   const hit = embedCache.get(videoId);
@@ -238,7 +248,7 @@ const isEmbeddable = async videoId => {
   const url = 'https://www.youtube.com/oembed?format=json&url=' +
     encodeURIComponent('https://www.youtube.com/watch?v=' + videoId);
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    const r = await fetch(url, { signal: AbortSignal.timeout(EMBED_TIMEOUT_MS) });
     embedCache.set(videoId, { at: Date.now(), ok: r.ok });
     return r.ok;
   } catch {
@@ -257,15 +267,21 @@ app.get('/api/search', async (req, res) => {
 
   try {
     const r = await yts(mode === 'karaoke' ? q + ' karaoke' : q);
-    const raw = r.videos.slice(0, 20).map(v => ({
+    const raw = r.videos.slice(0, SEARCH_RAW).map(v => ({
       videoId: v.videoId,
       title: v.title,
       thumb: v.thumbnail,
       channel: v.author?.name || '',
       duration: v.timestamp || ''
     }));
-    const checks = await Promise.all(raw.map(v => isEmbeddable(v.videoId)));
-    const items = raw.filter((_, i) => checks[i]).slice(0, 15);
+
+    const verdicts = await withBudget(
+      Promise.all(raw.map(v => isEmbeddable(v.videoId))),
+      EMBED_BUDGET_MS,
+      raw.map(() => true)
+    );
+
+    const items = raw.filter((_, i) => verdicts[i]).slice(0, SEARCH_MAX);
     if (items.length) {
       if (cache.size >= 200) cache.delete(cache.keys().next().value);
       cache.set(key, { at: Date.now(), items });
